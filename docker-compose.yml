@@ -1,0 +1,70 @@
+# docker-compose.yml
+DOCKER_COMPOSE = """
+version: '3.8'
+
+services:
+  mongodb:
+    image: mongo:7.0
+    container_name: domaine_bini_mongodb
+    restart: always
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: password123
+      MONGO_INITDB_DATABASE: domaine_bini
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - domaine_bini_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: domaine_bini_redis
+    restart: always
+    ports:
+      - "6379:6379"
+    networks:
+      - domaine_bini_network
+
+  api:
+    build: .
+    container_name: domaine_bini_api
+    restart: always
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=mongodb://admin:password123@mongodb:27017/domaine_bini?authSource=admin
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      - mongodb
+      - redis
+    volumes:
+      - ./app:/app/app
+      - ./uploads:/app/uploads
+    networks:
+      - domaine_bini_network
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  celery_worker:
+    build: .
+    container_name: domaine_bini_celery
+    restart: always
+    environment:
+      - DATABASE_URL=mongodb://admin:password123@mongodb:27017/domaine_bini?authSource=admin
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      - mongodb
+      - redis
+    volumes:
+      - ./app:/app/app
+    networks:
+      - domaine_bini_network
+    command: celery -A app.tasks.celery_app worker --loglevel=info
+
+volumes:
+  mongodb_data:
+
+networks:
+  domaine_bini_network:
+    driver: bridge

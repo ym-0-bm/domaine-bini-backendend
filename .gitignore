@@ -56,6 +56,7 @@ coverage.xml
 
 # Django stuff:
 *.log
+logs/
 local_settings.py
 db.sqlite3
 db.sqlite3-journal
@@ -104,6 +105,8 @@ venv/
 ENV/
 env.bak/
 venv.bak/
+.env.local
+.venv.local
 
 # Spyder project settings
 .spyderproject
@@ -122,3 +125,30 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+
+# Database
+*.db
+*.sqlite3
+*.db-journal
+
+# Media files (uploads)
+media/participants_photos/*
+!media/participants_photos/.gitkeep
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*.swn
+.DS_Store
+Thumbs.db
+
+
+# Prisma
+node_modules/
+prisma/.env
+
+# Backup files
+*.bak
+backup/

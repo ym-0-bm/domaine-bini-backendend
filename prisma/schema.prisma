@@ -1,0 +1,675 @@
+// prisma/schema.prisma
+// Schéma Prisma pour MongoDB - Domaine Bini
+
+generator client {
+  provider             = "prisma-client-py"
+  interface            = "asyncio"
+  recursive_type_depth = 5
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// MODÈLES UTILISATEURS ET AUTHENTIFICATION
+// ============================================
+
+model User {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  email         String    @unique
+  password      String
+  firstName     String    @map("first_name")
+  lastName      String    @map("last_name")
+  phone         String?
+  avatar        String?
+  role          UserRole  @default(CLIENT)
+  isActive      Boolean   @default(true) @map("is_active")
+  isVerified    Boolean   @default(false) @map("is_verified")
+  verificationToken String? @map("verification_token")
+  resetPasswordToken String? @map("reset_password_token")
+  resetPasswordExpires DateTime? @map("reset_password_expires")
+  lastLogin     DateTime? @map("last_login")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  reservations  Reservation[]
+  payments      Payment[]
+  reviews       Review[]
+  loyaltyProfile LoyaltyProfile?
+  clientProfile ClientProfile?
+  notifications Notification[]
+  conversations Conversation[]
+  complaints    Complaint[]
+  callbackRequests CallbackRequest[]
+  supportTickets SupportTicket[]
+
+  @@map("users")
+}
+
+enum UserRole {
+  CLIENT
+  PDG
+  COORDINATOR
+  ADMIN_FINANCIAL
+  SITE_MANAGER
+  STAFF
+  COMMERCIAL
+  QUALITY
+  TECHNICAL
+  CALL_CENTER
+}
+
+// ============================================
+// MODÈLES SITES TOURISTIQUES
+// ============================================
+
+model Site {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  name          String
+  slug          String    @unique
+  description   String
+  shortDescription String @map("short_description")
+  region        String
+  category      String[]
+  address       String
+  latitude      Float
+  longitude     Float
+  capacity      Int
+  basePrice     Int       @map("base_price")
+  rating        Float     @default(0)
+  reviewCount   Int       @default(0) @map("review_count")
+  images        String[]
+  featuredImage String    @map("featured_image")
+  amenities     String[]
+  isActive      Boolean   @default(true) @map("is_active")
+  isFeatured    Boolean   @default(false) @map("is_featured")
+  openingHours  Json      @map("opening_hours")
+  specialDates  Json?     @map("special_dates")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  activities    Activity[]
+  reservations  Reservation[]
+  multimedia    Multimedia[]
+  reviews       Review[]
+  slots         Slot[]
+
+  @@map("sites")
+}
+
+model Activity {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  siteId        String    @map("site_id") @db.ObjectId
+  name          String
+  slug          String
+  description   String
+  category      String
+  duration      Int       // en minutes
+  price         Int
+  difficulty    Difficulty
+  minAge        Int?      @map("min_age")
+  maxAge        Int?      @map("max_age")
+  maxParticipants Int     @map("max_participants")
+  images        String[]
+  equipment     String[]
+  requirements  String[]
+  included      String[]
+  isActive      Boolean   @default(true) @map("is_active")
+  rating        Float     @default(0)
+  reviewCount   Int       @default(0) @map("review_count")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  site          Site      @relation(fields: [siteId], references: [id])
+  
+  @@map("activities")
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+// ============================================
+// MODÈLES RÉSERVATIONS
+// ============================================
+
+model Reservation {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String    @map("user_id") @db.ObjectId
+  siteId        String    @map("site_id") @db.ObjectId
+  slotId        String    @map("slot_id") @db.ObjectId
+  reservationNumber String @unique @map("reservation_number")
+  visitDate     DateTime  @map("visit_date")
+  guests        Int
+  activities    String[]  @db.ObjectId
+  totalAmount   Int       @map("total_amount")
+  status        ReservationStatus @default(PENDING)
+  qrCode        String?   @map("qr_code")
+  specialRequests String? @map("special_requests")
+  checkInTime   DateTime? @map("check_in_time")
+  checkOutTime  DateTime? @map("check_out_time")
+  cancellationReason String? @map("cancellation_reason")
+  cancelledAt   DateTime? @map("cancelled_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  user          User      @relation(fields: [userId], references: [id])
+  site          Site      @relation(fields: [siteId], references: [id])
+  slot          Slot      @relation(fields: [slotId], references: [id])
+  payment       Payment?
+  review        Review?
+  complaints    Complaint[]
+
+  @@map("reservations")
+}
+
+enum ReservationStatus {
+  PENDING
+  CONFIRMED
+  CHECKED_IN
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+model Slot {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  siteId        String    @map("site_id") @db.ObjectId
+  date          DateTime
+  startTime     String    @map("start_time")
+  endTime       String    @map("end_time")
+  capacity      Int
+  bookedSlots   Int       @default(0) @map("booked_slots")
+  isActive      Boolean   @default(true) @map("is_active")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  site          Site      @relation(fields: [siteId], references: [id])
+  reservations  Reservation[]
+
+  @@map("slots")
+}
+
+// ============================================
+// MODÈLES PAIEMENTS
+// ============================================
+
+model Payment {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String    @map("user_id") @db.ObjectId
+  reservationId String    @unique @map("reservation_id") @db.ObjectId
+  transactionId String?   @unique @map("transaction_id")
+  amount        Int
+  currency      String    @default("XOF")
+  paymentMethod PaymentMethod @map("payment_method")
+  provider      PaymentProvider
+  status        PaymentStatus @default(PENDING)
+  providerResponse Json?  @map("provider_response")
+  refundAmount  Int?      @map("refund_amount")
+  refundReason  String?   @map("refund_reason")
+  refundStatus  RefundStatus? @map("refund_status")
+  paidAt        DateTime? @map("paid_at")
+  refundedAt    DateTime? @map("refunded_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  user          User      @relation(fields: [userId], references: [id])
+  reservation   Reservation @relation(fields: [reservationId], references: [id])
+
+  @@map("payments")
+}
+
+enum PaymentMethod {
+  ORANGE_MONEY
+  MTN_MONEY
+  MOOV_MONEY
+  WAVE
+  VISA
+  MASTERCARD
+}
+
+enum PaymentProvider {
+  CINETPAY
+  STRIPE
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+  REFUNDED
+}
+
+enum RefundStatus {
+  PENDING
+  APPROVED
+  PROCESSING
+  COMPLETED
+  REJECTED
+}
+
+// ============================================
+// MODÈLES CLIENTS ET CRM
+// ============================================
+
+model ClientProfile {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String    @unique @map("user_id") @db.ObjectId
+  dateOfBirth   DateTime? @map("date_of_birth")
+  gender        String?
+  nationality   String?
+  address       String?
+  city          String?
+  country       String?
+  preferences   Json?
+  favoriteSites String[]  @db.ObjectId @map("favorite_sites")
+  favoriteActivities String[] @db.ObjectId @map("favorite_activities")
+  language      String    @default("fr")
+  totalVisits   Int       @default(0) @map("total_visits")
+  totalSpent    Int       @default(0) @map("total_spent")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  user          User      @relation(fields: [userId], references: [id])
+  visitHistory  VisitHistory[]
+
+  @@map("client_profiles")
+}
+
+model VisitHistory {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  clientProfileId String  @map("client_profile_id") @db.ObjectId
+  siteId        String    @map("site_id") @db.ObjectId
+  visitDate     DateTime  @map("visit_date")
+  activities    String[]
+  spent         Int
+  duration      Int?      // en minutes
+  photos        String[]
+  notes         String?
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  // Relations
+  clientProfile ClientProfile @relation(fields: [clientProfileId], references: [id])
+
+  @@map("visit_history")
+}
+
+// ============================================
+// MODÈLES MULTIMÉDIA
+// ============================================
+
+model Multimedia {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  siteId        String    @map("site_id") @db.ObjectId
+  type          MediaType
+  url           String
+  thumbnail     String?
+  title         String
+  description   String?
+  category      String?
+  location      String?
+  language      String?
+  metadata      Json?
+  viewCount     Int       @default(0) @map("view_count")
+  isActive      Boolean   @default(true) @map("is_active")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  site          Site      @relation(fields: [siteId], references: [id])
+
+  @@map("multimedia")
+}
+
+enum MediaType {
+  PHOTO_360
+  VIDEO
+  AUDIO_GUIDE
+  GALLERY_PHOTO
+  VR_TOUR
+  MAP
+}
+
+// ============================================
+// MODÈLES PROGRAMME DE FIDÉLITÉ
+// ============================================
+
+model LoyaltyProfile {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String    @unique @map("user_id") @db.ObjectId
+  points        Int       @default(0)
+  level         LoyaltyLevel @default(BRONZE)
+  lifetimePoints Int      @default(0) @map("lifetime_points")
+  referralCode  String    @unique @map("referral_code")
+  referredBy    String?   @map("referred_by") @db.ObjectId
+  badges        String[]
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  user          User      @relation(fields: [userId], references: [id])
+  transactions  LoyaltyTransaction[]
+  vouchers      Voucher[]
+
+  @@map("loyalty_profiles")
+}
+
+enum LoyaltyLevel {
+  BRONZE
+  SILVER
+  GOLD
+  PLATINUM
+}
+
+model LoyaltyTransaction {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  loyaltyProfileId String @map("loyalty_profile_id") @db.ObjectId
+  points        Int
+  type          TransactionType
+  description   String
+  source        String?
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  // Relations
+  loyaltyProfile LoyaltyProfile @relation(fields: [loyaltyProfileId], references: [id])
+
+  @@map("loyalty_transactions")
+}
+
+enum TransactionType {
+  EARNED
+  SPENT
+  EXPIRED
+  REFUNDED
+}
+
+model Reward {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  name          String
+  description   String
+  category      RewardCategory
+  pointsCost    Int       @map("points_cost")
+  value         Int?
+  validityDays  Int       @map("validity_days")
+  terms         String[]
+  isActive      Boolean   @default(true) @map("is_active")
+  stock         Int?
+  usageLimit    Int?      @map("usage_limit")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  @@map("rewards")
+}
+
+enum RewardCategory {
+  DISCOUNT
+  FREE_VISIT
+  UPGRADE
+  GIFT
+}
+
+model Voucher {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  loyaltyProfileId String @map("loyalty_profile_id") @db.ObjectId
+  rewardId      String    @map("reward_id") @db.ObjectId
+  code          String    @unique
+  status        VoucherStatus @default(ACTIVE)
+  expiresAt     DateTime  @map("expires_at")
+  usedAt        DateTime? @map("used_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  // Relations
+  loyaltyProfile LoyaltyProfile @relation(fields: [loyaltyProfileId], references: [id])
+
+  @@map("vouchers")
+}
+
+enum VoucherStatus {
+  ACTIVE
+  USED
+  EXPIRED
+}
+
+// ============================================
+// MODÈLES AVIS ET REVIEWS
+// ============================================
+
+model Review {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String    @map("user_id") @db.ObjectId
+  siteId        String    @map("site_id") @db.ObjectId
+  reservationId String    @unique @map("reservation_id") @db.ObjectId
+  rating        Int       // 1-5
+  comment       String
+  aspects       Json?     // Notes détaillées par aspect
+  photos        String[]
+  helpfulCount  Int       @default(0) @map("helpful_count")
+  isVerified    Boolean   @default(true) @map("is_verified")
+  isReported    Boolean   @default(false) @map("is_reported")
+  reportReason  String?   @map("report_reason")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  user          User      @relation(fields: [userId], references: [id])
+  site          Site      @relation(fields: [siteId], references: [id])
+  reservation   Reservation @relation(fields: [reservationId], references: [id])
+
+  @@map("reviews")
+}
+
+// ============================================
+// MODÈLES NOTIFICATIONS
+// ============================================
+
+model Notification {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String    @map("user_id") @db.ObjectId
+  type          NotificationType
+  title         String
+  message       String
+  data          Json?
+  isRead        Boolean   @default(false) @map("is_read")
+  readAt        DateTime? @map("read_at")
+  channels      NotificationChannel[]
+  sentAt        DateTime? @map("sent_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  // Relations
+  user          User      @relation(fields: [userId], references: [id])
+
+  @@map("notifications")
+}
+
+enum NotificationType {
+  RESERVATION
+  PAYMENT
+  PROMOTION
+  LOYALTY
+  SYSTEM
+  SOCIAL
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  PUSH
+  IN_APP
+}
+
+// ============================================
+// MODÈLES CENTRE D'APPELS
+// ============================================
+
+model CallbackRequest {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String    @map("user_id") @db.ObjectId
+  phone         String
+  subject       String
+  description   String?
+  preferredTime DateTime? @map("preferred_time")
+  status        CallbackStatus @default(PENDING)
+  assignedTo    String?   @map("assigned_to")
+  calledAt      DateTime? @map("called_at")
+  notes         String?
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  user          User      @relation(fields: [userId], references: [id])
+
+  @@map("callback_requests")
+}
+
+enum CallbackStatus {
+  PENDING
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+model Complaint {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String    @map("user_id") @db.ObjectId
+  reservationId String?   @map("reservation_id") @db.ObjectId
+  ticketNumber  String    @unique @map("ticket_number")
+  subject       String
+  description   String
+  category      ComplaintCategory
+  priority      Priority
+  status        ComplaintStatus @default(OPEN)
+  assignedTo    String?   @map("assigned_to")
+  messages      Json[]
+  resolution    String?
+  satisfactionRating Int?  @map("satisfaction_rating")
+  feedback      String?
+  resolvedAt    DateTime? @map("resolved_at")
+  closedAt      DateTime? @map("closed_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  user          User      @relation(fields: [userId], references: [id])
+  reservation   Reservation? @relation(fields: [reservationId], references: [id])
+
+  @@map("complaints")
+}
+
+enum ComplaintCategory {
+  SERVICE
+  QUALITY
+  PAYMENT
+  BOOKING
+  OTHER
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum ComplaintStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+model SupportTicket {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String    @map("user_id") @db.ObjectId
+  ticketNumber  String    @unique @map("ticket_number")
+  subject       String
+  description   String
+  category      TicketCategory
+  priority      Priority
+  status        TicketStatus @default(OPEN)
+  assignedTo    String?   @map("assigned_to")
+  messages      Json[]
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  user          User      @relation(fields: [userId], references: [id])
+
+  @@map("support_tickets")
+}
+
+enum TicketCategory {
+  TECHNICAL
+  ACCOUNT
+  BOOKING
+  PAYMENT
+  OTHER
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+// ============================================
+// MODÈLES CHATBOT
+// ============================================
+
+model Conversation {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  userId        String?   @map("user_id") @db.ObjectId
+  sessionId     String    @unique @map("session_id")
+  language      String    @default("fr")
+  status        ConversationStatus @default(ACTIVE)
+  messages      Json[]
+  context       Json?
+  escalatedAt   DateTime? @map("escalated_at")
+  resolvedAt    DateTime? @map("resolved_at")
+  feedback      Json?
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  user          User?     @relation(fields: [userId], references: [id])
+
+  @@map("conversations")
+}
+
+enum ConversationStatus {
+  ACTIVE
+  RESOLVED
+  ESCALATED
+  CLOSED
+}
+
+// ============================================
+// MODÈLES ANALYTICS
+// ============================================
+
+model Analytics {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  entityType    String    @map("entity_type")
+  entityId      String    @map("entity_id")
+  metric        String
+  value         Float
+  date          DateTime
+  metadata      Json?
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@map("analytics")
+  @@index([entityType, entityId, date])
+}
